@@ -1,6 +1,5 @@
 
 from dataclasses import dataclass
-from typing import List, Tuple
 
 
 @dataclass
@@ -11,35 +10,50 @@ class Process:
     priority: int = 0
 
 
-def read_input(filename="input.txt"):
-    processes = []
-    quantum = 3
-
-    with open(filename, "r", encoding="utf-8") as file:
-        for line in file:
-            line = line.strip()
-
-            if not line or line.startswith("#"):
-                continue
-
-            parts = line.split()
-
-            if parts[0].lower() == "q":
-                quantum = int(parts[1])
-            else:
-                processes.append(
-                    Process(
-                        name=parts[0],
-                        arrival=int(parts[1]),
-                        burst=int(parts[2]),
-                        priority=int(parts[3]) if len(parts) > 3 else 0
-                    )
-                )
-
-    return processes, quantum
+processes = [
+    Process("P1", 0, 5, 3),
+    Process("P2", 1, 3, 1),
+    Process("P3", 3, 8, 2)
+]
 
 
-def fcfs(processes):
+def show_results(title, results, gantt):
+    print("\n" + "=" * 45)
+    print(title)
+    print("=" * 45)
+
+    print("Process | Completion | Turnaround | Waiting | Response")
+
+    for name, r in results.items():
+        print(
+            name, "|",
+            r["completion"], "|",
+            r["turnaround"], "|",
+            r["waiting"], "|",
+            r["response"]
+        )
+
+    print("\nAverage Waiting:",
+          round(sum(r["waiting"] for r in results.values()) / len(results), 2))
+
+    print("Average Turnaround:",
+          round(sum(r["turnaround"] for r in results.values()) / len(results), 2))
+
+    print("Average Response:",
+          round(sum(r["response"] for r in results.values()) / len(results), 2))
+
+    print("\nGantt Chart:")
+    for name, start, end in gantt:
+        print(f"| {name} ", end="")
+    print("|")
+
+    print(gantt[0][1], end="")
+    for _, _, end in gantt:
+        print("    ", end=str(end))
+    print()
+
+
+def fcfs():
     time = 0
     results = {}
     gantt = []
@@ -64,14 +78,14 @@ def fcfs(processes):
     return results, gantt
 
 
-def srtf(processes):
+def srtf():
     time = 0
     remaining = {p.name: p.burst for p in processes}
     first_start = {}
     completion = {}
     gantt = []
     current = None
-    start_segment = 0
+    segment_start = 0
 
     while len(completion) < len(processes):
         available = [
@@ -81,16 +95,15 @@ def srtf(processes):
 
         if not available:
             if current is not None:
-                gantt.append((current, start_segment, time))
+                gantt.append((current, segment_start, time))
                 current = None
 
-            next_arrival = min(
+            next_time = min(
                 p.arrival for p in processes
                 if remaining[p.name] > 0
             )
-
-            gantt.append(("IDLE", time, next_arrival))
-            time = next_arrival
+            gantt.append(("IDLE", time, next_time))
+            time = next_time
             continue
 
         selected = min(
@@ -100,10 +113,10 @@ def srtf(processes):
 
         if current != selected.name:
             if current is not None:
-                gantt.append((current, start_segment, time))
+                gantt.append((current, segment_start, time))
 
             current = selected.name
-            start_segment = time
+            segment_start = time
 
         if selected.name not in first_start:
             first_start[selected.name] = time
@@ -115,7 +128,7 @@ def srtf(processes):
             completion[selected.name] = time
 
     if current is not None:
-        gantt.append((current, start_segment, time))
+        gantt.append((current, segment_start, time))
 
     results = {}
 
@@ -132,80 +145,11 @@ def srtf(processes):
     return results, gantt
 
 
-def display_results(title, processes, results, gantt):
-    print("\n" + "=" * 65)
-    print(title)
-    print("=" * 65)
+print("CPU SCHEDULING SIMULATOR")
+print("Processes: P1, P2, P3")
 
-    print(
-        f"{'Process':<10}{'Arrival':<10}{'Burst':<10}"
-        f"{'Completion':<12}{'Turnaround':<12}{'Waiting':<10}"
-    )
+fcfs_results, fcfs_gantt = fcfs()
+show_results("FCFS SCHEDULING", fcfs_results, fcfs_gantt)
 
-    for p in processes:
-        r = results[p.name]
-        print(
-            f"{p.name:<10}{p.arrival:<10}{p.burst:<10}"
-            f"{r['completion']:<12}{r['turnaround']:<12}"
-            f"{r['waiting']:<10}"
-        )
-
-    avg_waiting = sum(r["waiting"] for r in results.values()) / len(results)
-    avg_turnaround = sum(r["turnaround"] for r in results.values()) / len(results)
-    avg_response = sum(r["response"] for r in results.values()) / len(results)
-
-    print("\nAverage Waiting Time:", round(avg_waiting, 2))
-    print("Average Turnaround Time:", round(avg_turnaround, 2))
-    print("Average Response Time:", round(avg_response, 2))
-
-    print("\nGantt Chart:")
-    for name, start, end in gantt:
-        print(f"| {name} ", end="")
-    print("|")
-
-    if gantt:
-        print(gantt[0][1], end="")
-        for _, _, end in gantt:
-            print(f"{' ' * 3}{end}", end="")
-        print()
-
-
-def main():
-    try:
-        processes, quantum = read_input()
-
-        if not processes:
-            print("No processes found in input.txt")
-            return
-
-        if any(p.burst <= 0 or p.arrival < 0 for p in processes):
-            print("Invalid process data.")
-            return
-
-        print("CPU Scheduling Simulator")
-        print("Quantum value:", quantum)
-
-        fcfs_results, fcfs_gantt = fcfs(processes)
-        display_results(
-            "FCFS Scheduling",
-            processes,
-            fcfs_results,
-            fcfs_gantt
-        )
-
-        srtf_results, srtf_gantt = srtf(processes)
-        display_results(
-            "SRTF Scheduling",
-            processes,
-            srtf_results,
-            srtf_gantt
-        )
-
-    except FileNotFoundError:
-        print("Error: input.txt file not found.")
-    except ValueError:
-        print("Error: Please check the input file format.")
-
-
-if __name__ == "__main__":
-    main()
+srtf_results, srtf_gantt = srtf()
+show_results("SRTF SCHEDULING", srtf_results, srtf_gantt)
